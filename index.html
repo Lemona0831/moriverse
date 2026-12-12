@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang&family=IBM+Plex+Sans+KR:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261212-6">
+<link rel="stylesheet" href="styles.css?v=20261212-8">
 </head>
 <body>
 
@@ -16,8 +16,11 @@
   <button class="bar-btn menu-toggle" type="button" data-act="nav-toggle" aria-expanded="false" aria-controls="nav">메뉴</button>
   <nav aria-label="세계관 메뉴"><ul id="nav"></ul></nav>
   <div class="bar-actions">
+    <button class="bar-btn bar-me" type="button" data-act="profile" hidden></button>
+    <button class="bar-btn bar-members" type="button" data-act="members" hidden>회원 관리</button>
+    <button class="bar-btn edit-toggle" type="button" data-act="toggle-edit" hidden>수정</button>
+    <button class="bar-btn bar-login" type="button" data-act="login" hidden>로그인</button>
     <button class="bar-btn bar-logout" type="button" data-act="logout" hidden>로그아웃</button>
-    <button class="bar-btn edit-toggle" type="button" data-act="toggle-edit">수정</button>
   </div>
 </header>
 
@@ -137,24 +140,50 @@
 </div>
 
 <dialog class="login" id="login">
-  <form id="login-form">
-    <h2>편집자 로그인</h2>
-    <p class="login-note" id="login-note">로그인하면 화면에서 바로 고치고 저장할 수 있습니다</p>
+  <form id="login-form" novalidate>
+    <div class="login-tabs" role="tablist">
+      <button type="button" role="tab" data-mode="in" aria-selected="true">로그인</button>
+      <button type="button" role="tab" data-mode="up" aria-selected="false">회원가입</button>
+    </div>
+    <p class="login-note" id="login-note"></p>
+    <label data-up>닉네임<input name="nickname" maxlength="20" autocomplete="nickname" placeholder="1~20자"></label>
     <label>이메일<input type="email" name="email" required autocomplete="username"></label>
     <label>비밀번호<input type="password" name="password" required autocomplete="current-password"></label>
+    <label data-up>비밀번호 확인<input type="password" name="password2" autocomplete="new-password"></label>
     <p class="login-error" id="login-error" hidden></p>
     <div class="login-actions">
       <button type="button" class="ui-btn" data-act="login-cancel">취소</button>
-      <button type="submit" class="ui-btn solid">로그인</button>
+      <button type="submit" class="ui-btn solid" id="login-submit">로그인</button>
     </div>
   </form>
+</dialog>
+
+<dialog class="login" id="nick-dlg">
+  <form id="nick-form">
+    <h2>내 정보</h2>
+    <p class="login-note" id="nick-role"></p>
+    <label>닉네임<input name="nick" maxlength="20" required autocomplete="nickname"></label>
+    <p class="login-error" id="nick-error" hidden></p>
+    <div class="login-actions">
+      <button type="button" class="ui-btn" data-act="dlg-close">닫기</button>
+      <button type="submit" class="ui-btn solid">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="login members" id="members-dlg">
+  <h2>회원 관리</h2>
+  <div id="members-list"></div>
+  <div class="login-actions">
+    <button type="button" class="ui-btn" data-act="dlg-close">닫기</button>
+  </div>
 </dialog>
 
 <div class="toast" id="toast" role="status" hidden></div>
 <input type="file" id="import-file" accept="application/json,.json" hidden>
 
-<script src="config.js?v=20261212-6"></script>
-<script src="data.js?v=20261212-6"></script>
-<script src="app.js?v=20261212-6"></script>
+<script src="config.js?v=20261212-8"></script>
+<script src="data.js?v=20261212-8"></script>
+<script src="app.js?v=20261212-8"></script>
 </body>
 </html>

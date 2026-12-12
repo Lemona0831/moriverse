@@ -97,10 +97,33 @@
       const r = await fetch(`${URL_BASE}/auth/v1/token?grant_type=${grant}`, {
         method: 'POST', headers: { apikey: API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
       });
-      if (!r.ok) throw new Error('auth');
-      this.setSession(await r.json());
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error_code || j.code || 'auth');
+      this.setSession(j);
     },
     signIn(email, password) { return this.token('password', { email, password }); },
+    // 가입. 메일 확인이 켜져 있으면 세션 없이 돌아오고, 메일의 링크를 눌러야 로그인된다
+    async signUp(email, password, nickname) {
+      const back = encodeURIComponent(location.origin + location.pathname);
+      const r = await fetch(`${URL_BASE}/auth/v1/signup?redirect_to=${back}`, {
+        method: 'POST', headers: { apikey: API_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, data: { nickname } })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error_code || j.code || String(r.status));
+      if (j.access_token) { this.setSession(j); return 'in'; }
+      return 'confirm';
+    },
+    async rpc(name, body = {}) {
+      const h = await this.authHeaders();
+      const r = await fetch(`${URL_BASE}/rest/v1/rpc/${name}`, {
+        method: 'POST', headers: { ...h, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      });
+      if (r.status === 401) throw new Error('auth');
+      const t = await r.text();
+      if (!r.ok) { let m = 'rpc'; try { m = JSON.parse(t).message || m; } catch { /* 그대로 */ } throw new Error(m); }
+      return t ? JSON.parse(t) : null;
+    },
     async signOut() { // 이 브라우저의 로그인만 끊는다. 실패해도 이 브라우저에서는 로그아웃된다
       const s = this.session;
       this.setSession(null);
@@ -147,11 +170,58 @@
     }
   };
 
+  // ── 내 정보 (닉네임과 등급) ────────────────
+  // role: member 회원, admin 관리자, owner 주인. 수정은 관리자와 주인만 할 수 있다.
+  let me = null;
+  const ROLE_NAME = { member: '회원', admin: '관리자', owner: '주인' };
+  const canEdit = () => !ONLINE || (!!me && (me.role === 'admin' || me.role === 'owner'));
+  async function refreshMe(quiet = true) {
+    if (!ONLINE) return;
+    if (!api.session) { me = null; syncBar(); return; }
+    const was = me?.role;
+    try {
+      const rows = await api.rpc('my_profile');
+      me = rows?.[0] || { nickname: '', role: 'member' };
+    } catch (e) {
+      if (e.message === 'auth') { api.setSession(null); me = null; }
+      syncBar();
+      return;
+    }
+    if (!quiet && was && was !== me.role) {
+      if (canEdit()) toast('관리자 권한을 받았어요. 오른쪽 위 수정 버튼으로 고칠 수 있어요');
+      else {
+        toast('관리자 권한이 해제되었어요');
+        if (editing) { editing = false; render(); }
+      }
+    }
+    syncBar();
+  }
+  // 권한이 바뀌면 곧바로 반영되도록 화면에 돌아올 때와 30초마다 다시 확인한다
+  addEventListener('focus', () => refreshMe(false));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshMe(false); });
+  setInterval(() => { if (!document.hidden && api.session) refreshMe(false); }, 30000);
+
+  // 가입 확인 메일의 링크를 누르고 돌아오면 주소에 로그인 정보가 붙어 있다
+  function takeAuthFromUrl() {
+    const h = location.hash.replace(/^#/, '');
+    if (!/(^|&)(access_token|error)=/.test(h)) return '';
+    const q = new URLSearchParams(h);
+    history.replaceState(null, '', location.pathname + '#/');
+    if (q.get('access_token')) {
+      api.setSession({ access_token: q.get('access_token'), refresh_token: q.get('refresh_token'), expires_in: +q.get('expires_in') || 3600 });
+      return q.get('type') === 'signup' ? '가입이 끝났어요. 환영해요!' : '로그인했어요';
+    }
+    return q.get('error_code') === 'otp_expired'
+      ? '확인 링크가 만료되었어요. 로그인 창에서 다시 가입하거나 로그인해 주세요'
+      : '확인 링크를 처리하지 못했어요. 다시 시도해 주세요';
+  }
+
   // ── 불러오기와 저장 ────────────────────────
   function cached() {
     try { return migrate(JSON.parse(localStorage.getItem(STORE))); } catch { return null; }
   }
   async function boot() {
+    const authMsg = takeAuthFromUrl();
     world = cached() || clone(SEED);
     if (ONLINE) {
       try {
@@ -162,6 +232,8 @@
     document.body.classList.add('intro');
     setTimeout(() => document.body.classList.remove('intro'), 1500);
     go();
+    await refreshMe();
+    if (authMsg) toast(authMsg);
   }
   async function saveWorld() {
     const b = $('#save-btn');
@@ -174,7 +246,7 @@
       toast(ONLINE ? '저장했습니다. 사이트를 보는 모든 사람에게 반영됩니다' : '저장했습니다');
     } catch (e) {
       if (e.message === 'auth') openLogin('로그인이 만료되었습니다. 다시 로그인한 뒤 저장해 주세요');
-      else if (e.message === 'denied') toast('이 계정에는 저장 권한이 없습니다. 온라인 설정 안내의 권한 설정을 확인해 주세요');
+      else if (e.message === 'denied') toast('이 계정에는 저장 권한이 없어요. 관리자 권한이 해제되었는지 확인해 주세요');
       else if (e.message === 'quota') toast('브라우저 저장 공간이 가득 찼습니다. 그림을 줄이거나 파일로 내보내 백업해 주세요');
       else toast('저장하지 못했습니다. 인터넷 연결을 확인하고 다시 저장해 주세요');
     }
@@ -193,6 +265,12 @@
       b.hidden = !signedIn;
       b.title = signedIn && api.session.email ? `${api.session.email} 로그아웃` : '';
     });
+    $('.bar-login').hidden = !ONLINE || signedIn;
+    const meBtn = $('.bar-me');
+    meBtn.hidden = !signedIn || !me;
+    if (me) { meBtn.textContent = me.nickname || '회원'; meBtn.title = `${ROLE_NAME[me.role] || ''} · 닉네임 바꾸기`; }
+    $('.bar-members').hidden = !(signedIn && me?.role === 'owner');
+    $('.edit-toggle').hidden = editing || !canEdit();
   }
   addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 
@@ -698,34 +776,122 @@
     toastTimer = setTimeout(() => { el.hidden = true; }, 6000);
   }
   let afterLogin = null;
-  function openLogin(note, then = null) {
-    afterLogin = then;
-    $('#login-note').textContent = note || '로그인하면 화면에서 바로 고치고 저장할 수 있습니다';
+  let loginMode = 'in';
+  function setLoginMode(mode) {
+    loginMode = mode;
+    const f = $('#login-form'), up = mode === 'up';
+    $('#login').classList.toggle('up', up);
+    $$('[data-mode]', f).forEach(t => t.setAttribute('aria-selected', t.dataset.mode === mode));
+    f.nickname.required = up;
+    f.password2.required = up;
+    f.password.autocomplete = up ? 'new-password' : 'current-password';
+    $('#login-submit').textContent = up ? '가입하기' : '로그인';
+    $('#login-note').textContent = up
+      ? '가입하면 닉네임으로 활동해요. 사이트 수정은 주인이 관리자로 지정한 사람만 할 수 있어요'
+      : (afterLogin ? '로그인하면 화면에서 바로 고치고 저장할 수 있어요' : '이메일과 비밀번호로 로그인해요');
     $('#login-error').hidden = true;
+  }
+  function openLogin(note, then = null, mode = 'in') {
+    afterLogin = then;
+    setLoginMode(mode);
+    if (note) $('#login-note').textContent = note;
     $('#login').showModal();
   }
+  const AUTH_MSG = {
+    invalid_credentials: '이메일이나 비밀번호가 맞지 않아요. 다시 확인해 주세요',
+    email_not_confirmed: '아직 메일 확인을 하지 않았어요. 가입할 때 받은 메일의 링크를 눌러 주세요',
+    user_already_exists: '이미 가입된 이메일이에요. 로그인해 주세요',
+    weak_password: '비밀번호가 너무 쉬워요. 6자 이상으로 더 길게 만들어 주세요',
+    signup_disabled: '지금은 가입을 받지 않아요',
+    over_email_send_rate_limit: '확인 메일을 너무 많이 보냈어요. 잠시 뒤에 다시 시도해 주세요',
+    over_request_rate_limit: '요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요',
+    email_address_invalid: '쓸 수 없는 이메일 주소예요. 다른 주소로 시도해 주세요',
+    validation_failed: '이메일 주소 형식을 확인해 주세요'
+  };
+  $('#login-form').addEventListener('click', e => {
+    const t = e.target.closest('[data-mode]');
+    if (t) setLoginMode(t.dataset.mode);
+  });
   $('#login-form').addEventListener('submit', async e => {
     e.preventDefault();
-    const f = e.target, b = f.querySelector('[type="submit"]');
+    const f = e.target, b = $('#login-submit'), err = $('#login-error');
+    const fail = m => { err.textContent = m; err.hidden = false; };
+    err.hidden = true;
+    const email = f.email.value.trim();
+    if (loginMode === 'up') {
+      const nick = f.nickname.value.trim();
+      if (!nick || nick.length > 20) return fail('닉네임은 1~20자로 정해 주세요');
+      if (f.password.value.length < 6) return fail('비밀번호는 6자 이상이어야 해요');
+      if (f.password.value !== f.password2.value) return fail('비밀번호 확인이 맞지 않아요');
+      b.disabled = true;
+      try {
+        const r = await api.signUp(email, f.password.value, nick);
+        f.password.value = f.password2.value = '';
+        $('#login').close();
+        if (r === 'in') { await refreshMe(); toast('가입했어요. 환영해요!'); }
+        else toast(`${email} 로 확인 메일을 보냈어요. 메일의 링크를 누르면 가입이 끝나요`);
+      } catch (x) { fail(AUTH_MSG[x.message] || '가입하지 못했어요. 잠시 뒤에 다시 시도해 주세요'); }
+      b.disabled = false;
+      return;
+    }
     b.disabled = true;
     try {
-      await api.signIn(f.email.value.trim(), f.password.value);
+      await api.signIn(email, f.password.value);
       f.password.value = '';
       $('#login').close();
+      await refreshMe();
       const then = afterLogin; afterLogin = null;
       if (then) then();
-      else syncBar();
-    } catch {
-      const err = $('#login-error');
-      err.textContent = '이메일이나 비밀번호가 맞지 않습니다. 다시 확인해 주세요';
-      err.hidden = false;
-    }
+      else toast(`${me?.nickname || ''}님, 어서 오세요`);
+    } catch (x) { fail(AUTH_MSG[x.message] || '로그인하지 못했어요. 잠시 뒤에 다시 시도해 주세요'); }
     b.disabled = false;
+  });
+
+  // 닉네임 바꾸기
+  $('#nick-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const v = e.target.nick.value.trim(), err = $('#nick-error');
+    if (!v || v.length > 20) { err.textContent = '닉네임은 1~20자로 정해 주세요'; err.hidden = false; return; }
+    try {
+      await api.rpc('set_nickname', { nick: v });
+      $('#nick-dlg').close();
+      await refreshMe();
+      toast('닉네임을 바꿨어요');
+    } catch { err.textContent = '바꾸지 못했어요. 다시 시도해 주세요'; err.hidden = false; }
+  });
+
+  // 회원 관리 (주인만)
+  async function loadMembers() {
+    const box = $('#members-list');
+    box.innerHTML = '<p class="login-note">불러오는 중</p>';
+    let rows;
+    try { rows = await api.rpc('list_members'); }
+    catch { box.innerHTML = '<p class="login-error">회원 목록을 불러오지 못했어요</p>'; return; }
+    const day = d => (d ? new Date(d).toLocaleDateString('ko-KR') : '-');
+    box.innerHTML = `<table class="members-table"><thead><tr><th>닉네임</th><th>이메일</th><th>가입</th><th>등급</th></tr></thead><tbody>${
+      rows.map(m => `<tr><td>${esc(m.nickname)}</td><td class="mem-email">${esc(m.email)}</td><td>${day(m.created_at)}</td><td>${
+        m.role === 'owner' ? '<span class="mem-owner">주인</span>'
+          : `<select data-member="${esc(m.id)}" data-name="${esc(m.nickname)}">${opts([['member', '회원'], ['admin', '관리자']], m.role)}</select>`
+      }</td></tr>`).join('')}</tbody></table>
+      <p class="login-note">관리자는 사이트 내용을 고치고 저장할 수 있어요. 바꾸면 바로 적용돼요</p>`;
+  }
+  $('#members-dlg').addEventListener('change', async e => {
+    const s = e.target.closest('[data-member]');
+    if (!s) return;
+    s.disabled = true;
+    try {
+      await api.rpc('set_member_role', { target: s.dataset.member, new_role: s.value });
+      toast(`${s.dataset.name}님을 ${ROLE_NAME[s.value]}(으)로 바꿨어요`);
+    } catch { toast('등급을 바꾸지 못했어요. 다시 시도해 주세요'); loadMembers(); }
+    s.disabled = false;
   });
   // 수정 권한이 있을 때만 fn 을 실행한다
   async function withEditor(fn) {
-    if (!ONLINE || await api.ready()) fn();
-    else openLogin('', fn);
+    if (!ONLINE) return fn();
+    if (!await api.ready()) return openLogin('', () => withEditor(fn));
+    await refreshMe();
+    if (canEdit()) fn();
+    else toast('수정은 관리자만 할 수 있어요. 사이트 주인에게 관리자 권한을 받아 주세요');
   }
 
   // ── 글 고치기 ─────────────────────────────
@@ -1219,9 +1385,21 @@
       });
     },
     'login-cancel'() { afterLogin = null; $('#login').close(); },
+    login() { openLogin(''); },
+    signup() { openLogin('', null, 'up'); },
+    profile() {
+      const f = $('#nick-form');
+      f.nick.value = me?.nickname || '';
+      $('#nick-role').textContent = `등급: ${ROLE_NAME[me?.role] || '회원'}`;
+      $('#nick-error').hidden = true;
+      $('#nick-dlg').showModal();
+    },
+    'dlg-close'(b) { b.closest('dialog').close(); },
+    members() { $('#members-dlg').showModal(); loadMembers(); },
     async logout() {
       if (dirty && !confirm('저장하지 않은 변경이 있습니다. 저장하지 않고 로그아웃할까요?\n(취소를 누르면 그대로 남아 저장할 수 있습니다)')) return;
       await api.signOut();
+      me = null;
       editing = false;
       if (dirty) { // 저장하지 않은 변경은 버리고 마지막으로 저장된 내용으로 돌아간다
         world = cached() || clone(SEED);
