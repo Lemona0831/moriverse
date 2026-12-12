@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모리버스 세계관</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang&family=IBM+Plex+Sans+KR:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=20261212-6">
+</head>
+<body>
+
+<header class="bar">
+  <a class="brand" href="#/"></a>
+  <button class="bar-btn menu-toggle" type="button" data-act="nav-toggle" aria-expanded="false" aria-controls="nav">메뉴</button>
+  <nav aria-label="세계관 메뉴"><ul id="nav"></ul></nav>
+  <div class="bar-actions">
+    <button class="bar-btn bar-logout" type="button" data-act="logout" hidden>로그아웃</button>
+    <button class="bar-btn edit-toggle" type="button" data-act="toggle-edit">수정</button>
+  </div>
+</header>
+
+<div class="fmtbar idle" id="fmtbar" role="toolbar" aria-label="글 서식" hidden>
+  <button type="button" class="fmt-font" data-font-picker title="글꼴 (구글 폰트 포함)" aria-haspopup="dialog"><span id="fmt-font-name">글꼴</span><span class="fmt-caret" aria-hidden="true">▾</span></button>
+  <select data-fmt="fontSize" title="글자 크기">
+    <option value="">크기</option>
+    <option value="2">작게</option>
+    <option value="3">보통</option>
+    <option value="4">조금 크게</option>
+    <option value="5">크게</option>
+    <option value="6">아주 크게</option>
+  </select>
+  <select data-fmt="formatBlock" data-multi-only title="문단 모양 (글 상자에서만)">
+    <option value="">문단</option>
+    <option value="p">본문</option>
+    <option value="h3">큰 제목</option>
+    <option value="h4">작은 제목</option>
+    <option value="blockquote">인용</option>
+  </select>
+  <span class="fmt-sep" aria-hidden="true"></span>
+  <button type="button" data-fmt="bold" title="굵게 (Ctrl+B)" aria-label="굵게"><b>가</b></button>
+  <button type="button" data-fmt="italic" title="기울임 (Ctrl+I)" aria-label="기울임"><i>가</i></button>
+  <button type="button" data-fmt="underline" title="밑줄 (Ctrl+U)" aria-label="밑줄"><u>가</u></button>
+  <button type="button" data-fmt="strikeThrough" title="취소선" aria-label="취소선"><s>가</s></button>
+  <span class="fmt-sep" aria-hidden="true"></span>
+  <button type="button" class="fmt-color" data-color-for="foreColor" title="글자색" aria-haspopup="dialog">
+    <span class="fmt-color-a">가</span><span class="fmt-color-bar" id="fore-bar"></span><span class="fmt-caret" aria-hidden="true">▾</span>
+  </button>
+  <button type="button" class="fmt-color" data-color-for="hiliteColor" title="형광 (글자 뒤 바탕색)" aria-haspopup="dialog">
+    <span class="fmt-color-a fmt-hl" id="hl-sample">가</span><span class="fmt-caret" aria-hidden="true">▾</span>
+  </button>
+  <span class="fmt-sep" aria-hidden="true"></span>
+  <button type="button" data-fmt="justifyLeft" data-multi-only title="왼쪽 정렬" aria-label="왼쪽 정렬"><span class="al al-l" aria-hidden="true"></span></button>
+  <button type="button" data-fmt="justifyCenter" data-multi-only title="가운데 정렬" aria-label="가운데 정렬"><span class="al al-c" aria-hidden="true"></span></button>
+  <button type="button" data-fmt="justifyRight" data-multi-only title="오른쪽 정렬" aria-label="오른쪽 정렬"><span class="al al-r" aria-hidden="true"></span></button>
+  <span class="fmt-sep" aria-hidden="true"></span>
+  <button type="button" data-fmt="insertUnorderedList" data-multi-only title="글머리 목록 (본문에서만)">• 목록</button>
+  <button type="button" data-fmt="insertOrderedList" data-multi-only title="번호 목록 (본문에서만)">1. 목록</button>
+  <button type="button" data-fmt="createLink" title="고른 글에 링크 걸기">링크</button>
+  <button type="button" data-fmt="unlink" title="링크 풀기">링크 풀기</button>
+  <button type="button" data-fmt="removeFormat" title="고른 글의 서식을 모두 지웁니다">서식 지우기</button>
+  <span class="fmt-hint" id="fmt-hint"></span>
+</div>
+
+<div class="fontpop" id="fontpop" role="dialog" aria-label="글꼴 고르기" hidden>
+  <input type="search" id="fp-q" placeholder="글꼴 이름 검색 (예: Nanum, Serif)" autocomplete="off" spellcheck="false">
+  <div class="fp-filters" id="fp-filters">
+    <button type="button" data-f="all">전체</button>
+    <button type="button" data-f="ko">한글</button>
+    <button type="button" data-f="명조">명조</button>
+    <button type="button" data-f="고딕">고딕</button>
+    <button type="button" data-f="손글씨">손글씨</button>
+    <button type="button" data-f="장식">장식</button>
+    <button type="button" data-f="고정폭">고정폭</button>
+  </div>
+  <p class="fp-preview" id="fp-preview">모리버스 Moriverse 가나다라 0123</p>
+  <ul class="fp-list" id="fp-list"></ul>
+  <p class="fp-note">고른 글꼴만 구글에서 불러옵니다. 한글이 없는 글꼴은 한글이 기본 글꼴로 보입니다</p>
+</div>
+
+<div class="blockpop" id="blockpop" role="menu" aria-label="블록 추가" hidden></div>
+
+<aside class="settings" id="settings" aria-label="사이트 설정" hidden></aside>
+
+<div class="colorpop" id="colorpop" role="dialog" aria-label="색 고르기" hidden>
+  <p class="cp-title" id="cp-title">글자색</p>
+  <div class="cp-top">
+    <span class="cp-preview" id="cp-preview"><span>가나다</span></span>
+    <label class="cp-hex">HEX<input id="cp-hex" maxlength="7" spellcheck="false" autocomplete="off"></label>
+    <label class="cp-native" title="색상표에서 고르기"><input type="color" id="cp-native"></label>
+  </div>
+  <div class="cp-rgb">
+    <label><span>R</span><input type="range" min="0" max="255" data-ch="r"><input type="number" min="0" max="255" data-ch="r"></label>
+    <label><span>G</span><input type="range" min="0" max="255" data-ch="g"><input type="number" min="0" max="255" data-ch="g"></label>
+    <label><span>B</span><input type="range" min="0" max="255" data-ch="b"><input type="number" min="0" max="255" data-ch="b"></label>
+  </div>
+  <p class="cp-sub">자주 쓰는 색</p>
+  <div class="cp-swatches" id="cp-presets"></div>
+  <p class="cp-sub" id="cp-recent-label">최근에 쓴 색</p>
+  <div class="cp-swatches" id="cp-recent"></div>
+  <div class="cp-actions">
+    <button type="button" class="ui-btn" data-cp="clear" id="cp-clear">색 빼기</button>
+    <span class="spacer"></span>
+    <button type="button" class="ui-btn" data-cp="close">닫기</button>
+    <button type="button" class="ui-btn solid" data-cp="apply">적용</button>
+  </div>
+</div>
+
+<main id="main"></main>
+
+<div class="editbar" id="editbar" hidden>
+  <p class="editbar-state" id="save-state"></p>
+  <div class="editbar-actions">
+    <button type="button" data-act="undo" id="undo-btn" disabled title="Ctrl+Z">되돌리기</button>
+    <details class="editbar-menu">
+      <summary>메뉴 추가</summary>
+      <div class="editbar-pop">
+        <button type="button" data-act="page-add" data-kind="doc">구역과 글로 시작</button>
+        <button type="button" data-act="page-add" data-kind="cast">인물 모음으로 시작</button>
+        <button type="button" data-act="page-add" data-kind="blank">빈 메뉴</button>
+      </div>
+    </details>
+    <details class="editbar-menu">
+      <summary>더 보기</summary>
+      <div class="editbar-pop">
+        <button type="button" data-act="export">파일로 내보내기</button>
+        <button type="button" data-act="import">파일에서 가져오기</button>
+        <button type="button" data-act="reset">처음 템플릿으로</button>
+      </div>
+    </details>
+    <button type="button" data-act="settings">사이트 설정</button>
+    <button type="button" data-act="logout" id="logout-btn" hidden>로그아웃</button>
+    <button type="button" data-act="toggle-edit">수정 끝내기</button>
+    <button type="button" class="primary" data-act="save" id="save-btn" title="Ctrl+S">저장</button>
+  </div>
+</div>
+
+<dialog class="login" id="login">
+  <form id="login-form">
+    <h2>편집자 로그인</h2>
+    <p class="login-note" id="login-note">로그인하면 화면에서 바로 고치고 저장할 수 있습니다</p>
+    <label>이메일<input type="email" name="email" required autocomplete="username"></label>
+    <label>비밀번호<input type="password" name="password" required autocomplete="current-password"></label>
+    <p class="login-error" id="login-error" hidden></p>
+    <div class="login-actions">
+      <button type="button" class="ui-btn" data-act="login-cancel">취소</button>
+      <button type="submit" class="ui-btn solid">로그인</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<input type="file" id="import-file" accept="application/json,.json" hidden>
+
+<script src="config.js?v=20261212-6"></script>
+<script src="data.js?v=20261212-6"></script>
+<script src="app.js?v=20261212-6"></script>
+</body>
+</html>
