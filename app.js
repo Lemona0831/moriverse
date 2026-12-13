@@ -517,8 +517,16 @@
     const at = t => [(1 - t) ** 2 * ax + 2 * t * (1 - t) * cx + t * t * bx, (1 - t) ** 2 * ay + 2 * t * (1 - t) * cy + t * t * by];
     return { A, ax, ay, bx, by, cx, cy, nx, ny, off, at, mid: at(0.5) };
   }
+  // 보는 사람이 고른 인물. 처음에는 첫 인물을 고른 상태로 보여 준다. null 이면 전체 선만 보인다
+  const relFocus = b => {
+    const nodes = b.nodes || [], cur = ui.relFocus?.[b.id];
+    if (cur === null) return null;
+    return nodes.some(n => n.id === cur) ? cur : nodes[0]?.id ?? null;
+  };
   function relLines(b) {
     const edges = b.edges || [];
+    const fid = editing ? null : relFocus(b);
+    const shown = e => editing || (fid && (e.from === fid || e.to === fid));
     const f = n => n.toFixed(1);
     const unit = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
     // 감정 글 자리: 손으로 옮긴 글은 그 자리에 두고, 나머지는 곡선을 따라 자리를 바꿔 가며 겹치지 않는 곳을 찾는다
@@ -528,7 +536,7 @@
     const items = edges.map((e, ei) => {
       const g = relGeo(b, e);
       if (!g) return null;
-      const lines = String(e.label || '').split(/(?<=,)\s+|\n/).map(s => s.trim()).filter(Boolean);
+      const lines = shown(e) ? String(e.label || '').split(/(?<=,)\s+|\n/).map(s => s.trim()).filter(Boolean) : [];
       return { e, ei, g, lines, w: Math.max(0, ...lines.map(s => s.length)) * 18 + 10, h: lines.length * 22 + 4 };
     });
     const manual = it => it && it.lines.length && Number.isFinite(+it.e.lx) && Number.isFinite(+it.e.ly);
@@ -558,9 +566,11 @@
       const head = [[ex, ey], [ex - vx * 15 + vy * 6, ey - vy * 15 - vx * 6], [ex - vx * 15 - vy * 6, ey - vy * 15 + vx * 6]].map(p => p.map(f).join(',')).join(' ');
       const label = lines.length ? `<text class="rel-label" x="${f(it.x)}" y="${f(it.y)}" fill="${col}"${editing ? ` data-edge="${ei}"` : ''}>${lines.map((s, i) =>
         `<tspan x="${f(it.x)}" dy="${i ? '1.15em' : `${(0.35 - (lines.length - 1) * 0.575).toFixed(3)}em`}">${esc(s)}</tspan>`).join('')}</text>` : '';
-      return `<g class="rel-edge"><path d="M${f(sx)} ${f(sy)} Q${f(g.cx)} ${f(g.cy)} ${f(ex)} ${f(ey)}" stroke="${col}"/><polygon points="${head}" fill="${col}"/>${label}</g>`;
+      const cls = fid ? (e.from === fid ? ' on out' : e.to === fid ? ' on in' : ' off') : '';
+      return `<g class="rel-edge${cls}"><path d="M${f(sx)} ${f(sy)} Q${f(g.cx)} ${f(g.cy)} ${f(ex)} ${f(ey)}" stroke="${col}"/><polygon points="${head}" fill="${col}"/>${label}</g>`;
     }).join('');
   }
+  const getBlockById = id => [world.home, ...world.pages].flatMap(p => p.blocks || []).find(x => x.id === id);
   const relSvg = b => `<svg class="rel-lines" viewBox="0 0 ${REL_W} ${REL_H}" aria-hidden="true">${relLines(b)}</svg>`;
   function relSym(n, cls = 'rel-sym') {
     if (n.image) return `<img class="${cls} rel-img" src="${esc(n.image)}" alt="">`;
@@ -569,23 +579,34 @@
   function blockRelation(b, bp) {
     const nodes = b.nodes || [], edges = b.edges || [];
     const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+    const fid = editing ? null : relFocus(b);
+    const pick = n => editing ? '' : ` data-act="rel-focus" data-bid="${esc(b.id)}" data-nid="${esc(n.id)}" role="button" tabindex="0" aria-pressed="${n.id === fid}"`;
     const nodeHtml = nodes.map((n, ni) => {
       const x = relNum(n.x, 0, REL_W, 500), y = relNum(n.y, 0, REL_H, 320);
-      return `<div class="rel-node" style="left:${(x / REL_W * 100).toFixed(2)}%;top:${(y / REL_H * 100).toFixed(2)}%;--c:${relColor(n.color)}"${editing ? ` data-rel="${bp}.nodes.${ni}" title="끌어서 옮기기"` : ''}>
+      return `<div class="rel-node${n.id === fid ? ' sel' : ''}"${pick(n)} style="left:${(x / REL_W * 100).toFixed(2)}%;top:${(y / REL_H * 100).toFixed(2)}%;--c:${relColor(n.color)}"${editing ? ` data-rel="${bp}.nodes.${ni}" title="끌어서 옮기기"` : ''}>
         <div class="rel-diamond"></div>
         <div class="rel-node-in">${relSym(n)}
           ${n.sub ? `<span class="rel-sub">${esc(n.sub)}</span>` : ''}
           <span class="rel-name">${esc(n.name || (editing ? '이름' : ''))}</span></div>
       </div>`;
     }).join('');
-    const detail = b.detail !== 'hide' ? nodes.map(n => {
-      const rows = edges.filter(e => e.from === n.id && byId[e.to] && e.to !== n.id);
-      if (!rows.length) return '';
-      return `<section class="rel-d-group">
-        <h4 class="rel-d-head">${relSym(n, 'rel-d-sym')}<span>${esc(n.name || '이름 없음')}</span> →</h4>
-        <dl>${rows.map(e => { const t = byId[e.to]; return `<div class="rel-d-row"><dt>${relSym(t, 'rel-d-sym')}${esc(t.name || '이름 없음')}</dt><dd>${esc(e.label || '')}</dd></div>`; }).join('')}</dl>
-      </section>`;
-    }).join('') : '';
+    // 관계 표: 줄은 '누가', 칸은 '누구에게'
+    const cellOf = (a, t) => edges.find(e => e.from === a.id && e.to === t.id)?.label || '';
+    const nm = n => `<span class="rel-nm">${relSym(n, 'rel-d-sym')}<span>${esc(n.name || '이름 없음')}</span></span>`;
+    const detail = b.detail !== 'hide' && nodes.length > 1 && edges.length ? `<div class="rel-table-wrap"><table class="rel-table">
+        <caption>줄의 인물이 칸의 인물에게 가진 감정</caption>
+        <thead><tr><th scope="col" class="rel-corner"><span>누가 ↓</span><span>누구에게 →</span></th>${nodes.map(n => `<th scope="col"${n.id === fid ? ' class="hl"' : ''}>${nm(n)}</th>`).join('')}</tr></thead>
+        <tbody>${nodes.map(a => `<tr${a.id === fid ? ' class="hl"' : ''}><th scope="row">${editing ? nm(a) : `<button type="button" class="rel-pick" data-act="rel-focus" data-bid="${esc(b.id)}" data-nid="${esc(a.id)}" aria-pressed="${a.id === fid}">${nm(a)}</button>`}</th>${nodes.map(t => a === t
+          ? '<td class="self"></td>'
+          : `<td${t.id === fid ? ' class="hl"' : ''}>${esc(cellOf(a, t)) || '<span class="none">없음</span>'}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table></div>` : '';
+    // 좁은 화면에서는 판 위 글씨가 너무 작아져, 고른 인물의 관계를 판 아래 목록으로 보여 준다
+    const fn = fid && byId[fid];
+    const flist = (rows, who) => rows.length ? `<dl>${rows.map(([n, label]) => `<div class="rel-fl-row"><dt>${nm(n)}</dt><dd>${esc(label) || '<span class="none">없음</span>'}</dd></div>`).join('')}</dl>` : '';
+    const focusList = fn ? `<div class="rel-focus-list">
+        <section><h4>${nm(fn)} → 다른 인물</h4>${flist(edges.filter(e => e.from === fid && byId[e.to] && e.to !== fid).map(e => [byId[e.to], e.label]))}</section>
+        <section><h4>다른 인물 → ${nm(fn)}</h4>${flist(edges.filter(e => e.to === fid && byId[e.from] && e.from !== fid).map(e => [byId[e.from], e.label]))}</section>
+      </div>` : '';
     let edit = '';
     if (editing) {
       const opt = cur => nodes.map(n => `<option value="${esc(n.id)}"${n.id === cur ? ' selected' : ''}>${esc(n.name || '이름 없음')}</option>`).join('');
@@ -621,10 +642,10 @@
         ${ed(`${bp}.title`, b.title, { tag: 'h2', cls: 'sec-title', ph: '관계도 제목' })}
         ${ed(`${bp}.lead`, b.lead, { cls: 'sec-lead', ph: '읽는 법이나 짧은 설명' })}
       </header>
-      <div class="rel-wrap${detail ? '' : ' no-detail'}">
-        <div class="rel-scroll"><div class="rel-board" data-relb="${bp}">${relSvg(b)}${nodeHtml}</div></div>
-        ${detail ? `<aside class="rel-detail"><h3 class="rel-d-title">상세 관계 <small>(A → B)</small></h3>${detail}</aside>` : ''}
-      </div>
+      ${editing ? '' : `<p class="rel-guide">${fid ? `<b>${esc(byId[fid]?.name || '')}</b>의 관계만 보고 있습니다. 다른 인물을 누르면 바뀌고, 같은 인물을 다시 누르면 전체 선을 봅니다` : '인물을 누르면 그 인물이 주고받는 감정이 보입니다'}</p>`}
+      <div class="rel-scroll"><div class="rel-board${fid ? ' focus' : ''}" data-relb="${bp}">${relSvg(b)}${nodeHtml}</div></div>
+      ${focusList}
+      ${detail}
       ${edit}
     </section>`;
   }
@@ -774,7 +795,7 @@
       case 'items': return sel('배치', `${bp}.layout`, LAYOUTS, b.layout)
         + (b.layout === 'cards' ? sel('한 줄에', `${bp}.cols`, COLS, b.cols || '') : '');
       case 'heading': return sel('크기', `${bp}.level`, [[2, '크게'], [3, '작게']], b.level || 2);
-      case 'relation': return sel('상세 관계', `${bp}.detail`, [['show', '보이기'], ['hide', '숨기기']], b.detail || 'show');
+      case 'relation': return sel('관계 표', `${bp}.detail`, [['show', '보이기'], ['hide', '숨기기']], b.detail || 'show');
       case 'image': return sel('크기', `${bp}.size`, [['small', '작게'], ['half', '절반'], ['wide', '넓게'], ['full', '꽉 차게']], b.size || 'wide');
       default: return '';
     }
@@ -1641,6 +1662,12 @@
       toast(`'${name}' 을(를) 삭제했습니다`, true);
     },
     'image-clear'(b) { mutate(() => setPath(b.dataset.path, '')); },
+    'rel-focus'(b) { // 보는 사람만의 선택이라 저장하지 않는다
+      ui.relFocus = ui.relFocus || {};
+      const cur = relFocus(getBlockById(b.dataset.bid) || {});
+      ui.relFocus[b.dataset.bid] = cur === b.dataset.nid ? null : b.dataset.nid;
+      render();
+    },
     'rel-label-auto'(b) { mutate(() => { const e = getPath(b.dataset.path); delete e.lx; delete e.ly; }); },
     'rel-node-del'(b) { // 인물을 지우면 그 인물에 걸린 관계도 함께 지운다
       const blk = getPath(b.dataset.path), n = blk.nodes[+b.dataset.i];
@@ -1804,6 +1831,9 @@
     if (k !== null) $(`[data-drag="${path}"][data-di="${k}"] [data-grip]`)?.focus();
   });
 
+  document.addEventListener('keydown', e => { // 관계도 인물은 키보드로도 고른다
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.rel-node[data-act]')) { e.preventDefault(); e.target.click(); }
+  });
   // 관계도: 판 위의 인물을 끌어서 자리를 옮긴다
   let rel = null;
   document.addEventListener('pointerdown', e => {
