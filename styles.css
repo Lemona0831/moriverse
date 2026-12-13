@@ -706,3 +706,68 @@ body.fmt-on .toast { top: calc(var(--bar) + 64px); }
 
 /* 박용준체는 띄어쓰기가 좁아 보여 본문에서만 단어 간격을 넓힌다 */
 body { word-spacing: .2em; }
+
+/* ── 관계도 ── */
+.relation { max-width: 1280px; margin: 0 auto; padding: 72px 64px 40px; }
+.rel-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 32px; align-items: start; }
+.rel-wrap.no-detail { grid-template-columns: minmax(0, 1fr); }
+.rel-scroll { overflow-x: auto; }
+.rel-board {
+  position: relative; min-width: 680px; aspect-ratio: 1000 / 640; container-type: inline-size;
+  background: var(--surface); border: 1px solid var(--hair); border-radius: 4px;
+}
+.rel-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+body.editing .rel-label[data-edge] { pointer-events: auto; cursor: grab; }
+body.editing .rel-label.moving { cursor: grabbing; }
+.rel-edge path { fill: none; stroke-width: 2.2; stroke-linecap: round; opacity: .85; }
+.rel-label {
+  font-family: var(--ui); word-spacing: normal; font-size: 19px; text-anchor: middle;
+  paint-order: stroke; stroke: var(--surface); stroke-width: 6px; stroke-linejoin: round;
+}
+.rel-node {
+  position: absolute; width: 11%; aspect-ratio: 1; transform: translate(-50%, -50%);
+  display: grid; place-items: center; text-align: center; user-select: none;
+}
+.rel-diamond {
+  position: absolute; inset: 0; transform: rotate(45deg) scale(.86);
+  background: var(--surface); border: 1px solid var(--ink); outline: 1px solid var(--ink); outline-offset: -6px;
+  box-shadow: 0 0 0 1px var(--surface);
+}
+.rel-node-in { position: relative; display: grid; justify-items: center; gap: .2cqw; max-width: 140%; }
+.rel-sym { font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "Noto Sans Symbols", sans-serif; font-size: 4.2cqw; line-height: 1; }
+.rel-img { width: 5.4cqw; height: 5.4cqw; object-fit: cover; border-radius: 50%; }
+.rel-sub { font-family: var(--display); font-size: 1.3cqw; letter-spacing: .04em; color: var(--ink-2); }
+.rel-name { font-family: var(--display); font-size: 2cqw; line-height: 1.2; color: var(--ink); white-space: nowrap; }
+body.editing .rel-node[data-rel] { cursor: grab; touch-action: none; }
+body.editing .rel-node.moving { cursor: grabbing; z-index: 2; }
+body.editing .rel-node[data-rel]:hover .rel-diamond { border-color: var(--accent); outline-color: var(--accent); }
+.rel-detail { border: 1px solid var(--hair); border-radius: 4px; background: var(--surface); padding: 20px; }
+.rel-d-title { font-family: var(--display); font-size: 20px; padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--hair); }
+.rel-d-title small { font-size: .7em; color: var(--ink-3); }
+.rel-d-group { padding: 12px 0; border-bottom: 1px solid var(--hair); }
+.rel-d-group:last-child { border-bottom: 0; padding-bottom: 0; }
+.rel-d-head { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-size: 18px; margin-bottom: 6px; }
+.rel-d-row { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 8px; padding: 2px 0 2px 14px; font-family: var(--ui); word-spacing: normal; font-size: 13px; line-height: 1.6; }
+.rel-d-row dt { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
+.rel-d-row dd { margin: 0; }
+.rel-d-sym { font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "Noto Sans Symbols", sans-serif; font-size: 1.15em; line-height: 1; }
+.rel-d-sym.rel-img { width: 1.4em; height: 1.4em; }
+.rel-edit {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; margin-top: 24px; padding: 20px;
+  border: 1px dashed rgba(43, 35, 80, .35); border-radius: 4px; font-family: var(--ui); word-spacing: normal; font-size: 13px;
+}
+.rel-hint { grid-column: 1 / -1; color: var(--ink-3); }
+.rel-edit h4 { font-size: 14px; margin-bottom: 8px; }
+.rel-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.rel-in, .rel-row select { height: 28px; padding: 0 8px; font: inherit; color: var(--ink); background: #fff; border: 1px solid rgba(43, 35, 80, .28); border-radius: 4px; min-width: 0; }
+.rel-in { width: 7.5em; }
+.rel-in.sym { width: 3.6em; text-align: center; }
+.rel-in.wide { flex: 1 1 10em; }
+.rel-row select { max-width: 8em; }
+.rel-row input[type="color"] { width: 32px; height: 28px; padding: 2px; border: 1px solid rgba(43, 35, 80, .28); border-radius: 4px; background: #fff; }
+.rel-arrow { color: var(--ink-3); }
+@media (max-width: 1040px) {
+  .relation { padding: 56px 32px 24px; }
+  .rel-wrap, .rel-edit { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) { .relation { padding: 48px 20px 16px; } }
